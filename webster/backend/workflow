@@ -1,0 +1,63 @@
+                 USER
+                   |
+                   v
+          FRONTEND: idx.html
+                   |
+                   | Upload ZIP
+                   v
+          POST /api/parse-zip
+                   |
+                   v
+           BACKEND: main.py
+                   |
+                   v
+          Read ZIP into memory
+                   |
+                   v
+       Extract Python source strings
+                   |
+                   v
+         Parse files using ast
+                   |
+                   v
+       Identify imports and metrics
+                   |
+                   v
+          Resolve file imports
+                   |
+                   v
+         Build dependency graph
+                   |
+                   v
+        Detect cycles and risks
+                   |
+                   v
+           Calculate statistics
+                   |
+                   v
+          Return JSON response
+                   |
+                   v
+          FRONTEND: idx.html
+                   |
+                   v
+       Cytoscape.js draws the graph
+                   |
+                   v
+       User explores files and risks
+
+
+
+ast	Parses Python code into a structured representation
+io	Reads ZIP data from memory
+json	Creates and parses JSON for the AI API
+logging	Records backend errors and diagnostic information
+os	Reads environment variables
+re	Finds TODO, FIXME, HACK, and XXX markers
+sys	Provides Python interpreter information, including standard-library module names
+threading	Provides a lock to protect shared scan storage
+uuid	Generates identifiers for scans
+zipfile	Reads uploaded ZIP archives
+collections	Supplies data structures used in graph processing
+pathlib	Handles file paths
+typing	Provides type annotations
