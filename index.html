@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RepoPilot — Codebase Intelligence</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#060a14; --panel:#0a1020; --panel2:#101a33; --line:#1c2744; --text:#e6eaf6; --mute:#8b97b8;
+  --brass:#d9bd7e; --ok:#5fd3a6; --warn:#ecd24a; --bad:#f0657d; --cyc:#ff7a45; --out:#4fd1e8; --in:#b794f6;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--ink);color:var(--text);font-family:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;font-size:13px;overflow:hidden}
+.serif{font-family:'Fraunces',Georgia,serif}
+.mono,.mono *{font-family:'JetBrains Mono',ui-monospace,monospace}
+ 
+/* star chart backdrop behind the graph */
+.stars{background:
+  radial-gradient(1px 1px at 20px 30px,#ffffff88,transparent),
+  radial-gradient(1px 1px at 130px 90px,#ffffff66,transparent),
+  radial-gradient(1.5px 1.5px at 210px 160px,#a5b4fc99,transparent),
+  radial-gradient(1px 1px at 70px 190px,#ffffff55,transparent),
+  radial-gradient(ellipse at 25% 15%,#1b1f4a66,transparent 60%),
+  radial-gradient(ellipse at 85% 95%,#0b3a5a55,transparent 55%),
+  var(--ink);
+  background-size:240px 220px,240px 220px,240px 220px,240px 220px,100% 100%,100% 100%,100% 100%}
+ 
+aside{background:var(--panel);border-right:1px solid var(--line)}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+.stat b{display:block;font-size:17px;font-weight:600;line-height:1.2}
+.stat span{font-size:11px;color:var(--mute)}
+.stat.bad b{color:var(--bad)} .stat.warn b{color:var(--warn)}
+ 
+.tab{padding:7px 12px;border-bottom:2px solid transparent;color:var(--mute);font-weight:500;cursor:pointer;background:none;border-top:0;border-left:0;border-right:0}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--text);border-bottom-color:var(--brass)}
+.tab .count{margin-left:6px;padding:0 6px;border-radius:99px;background:var(--bad);color:#1a0509;font-size:11px;font-weight:600}
+.tab .count.zero{background:var(--panel2);color:var(--mute)}
+ 
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:7px;padding:6px 11px;font-weight:500;cursor:pointer;font-size:12px;font-family:inherit}
+.btn:hover{border-color:#34457a}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--text);color:var(--ink);border-color:var(--text)}
+.btn.primary:hover{background:#fff}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+ 
+select.btn{padding-right:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:99px;font-size:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text)}
+.chip.ok{border-color:#2b6f58;color:var(--ok)} .chip.warn{border-color:#7a6d1b;color:var(--warn)}
+.chip.bad{border-color:#80364a;color:var(--bad)} .chip.cyc{border-color:#8a4423;color:var(--cyc)}
+button.chip{cursor:pointer;font-family:'JetBrains Mono',monospace} button.chip:hover{border-color:var(--brass)}
+ 
+.dropzone{border:1.5px dashed #2a3a68;border-radius:10px;padding:14px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.dropzone:hover,.dropzone.drag{border-color:var(--brass);background:#d9bd7e10}
+ 
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.metric{background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 7px}
+.metric b{display:block;font-size:14px;font-weight:600}
+.metric span{font-size:10.5px;color:var(--mute)}
+.health{height:6px;background:var(--panel2);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.health i{display:block;height:100%;border-radius:99px}
+ 
+.link-btn{display:block;width:100%;text-align:left;padding:4px 8px;border-radius:6px;background:none;border:0;color:var(--text);cursor:pointer;font:12px 'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.link-btn:hover{background:var(--panel2)}
+.note{color:var(--mute);font-size:12px}
+.sec{font-family:'Fraunces',serif;font-size:14px;font-weight:600;margin:14px 0 6px}
+ 
+.finding{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--mute);border-radius:8px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.finding:hover{border-color:#34457a}
+.finding.high{border-left-color:var(--cyc)} .finding.medium{border-left-color:var(--warn)} .finding.info{border-left-color:var(--out)}
+.finding h4{font-weight:600;margin-bottom:3px}
+.finding p{color:var(--mute);font-size:12px;line-height:1.45}
+.finding .fix{color:var(--text);margin-top:6px}
+ 
+.bar-row{display:grid;grid-template-columns:110px 1fr 28px;gap:8px;align-items:center;padding:3px 0;font-size:12px}
+.bar-row .bar{height:6px;background:var(--panel2);border-radius:99px;overflow:hidden}
+.bar-row .bar i{display:block;height:100%;background:var(--brass);border-radius:99px}
+.bar-row em{font-style:normal;color:var(--mute);text-align:right}
+ 
+#code{height:340px;overflow:auto;background:#0b1224;border:1px solid var(--line);border-radius:8px}
+#code pre{margin:0;font:12px/1.55 'JetBrains Mono',monospace;padding:12px 0}
+#code pre.gutter{padding-left:12px;padding-right:12px;color:#4b587d;text-align:right;user-select:none;position:sticky;left:0;background:#0b1224}
+#code pre.src.hljs{background:transparent;padding:12px 16px 12px 4px;overflow:visible}
+#ai-out{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;line-height:1.5;margin-top:8px}
+ 
+.floating{background:#0a1020e6;backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:10px}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+#tip{position:absolute;pointer-events:none;z-index:20;padding:6px 9px;font-size:12px;max-width:320px}
+.toast{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);margin-top:8px;max-width:360px;box-shadow:0 6px 24px #0008}
+.toast.error{border-color:#80364a;color:#ffd0d8}
+.spinner{width:26px;height:26px;border-radius:50%;border:3px solid #2a3a68;border-top-color:var(--brass);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#243256;border-radius:9px}::-webkit-scrollbar-track{background:transparent}
+
+/* Repository intelligence tools: additions layered onto the original interface */
+.tool-modal.hidden{display:none}.tool-modal{position:fixed;inset:0;z-index:60;background:#030611d9;backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px}
+.tool-window{width:min(1000px,96vw);max-height:90vh;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 80px #000a;display:flex;flex-direction:column}
+.tool-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}
+.tool-actions{display:flex;flex-wrap:wrap;gap:7px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.tool-content{padding:16px;overflow:auto;min-height:180px}
+.tool-card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:11px;margin-bottom:9px}
+.tool-card h4{font-weight:600;margin-bottom:5px}.tool-card p{color:var(--mute);line-height:1.5}
+.tool-table{width:100%;border-collapse:collapse}.tool-table th,.tool-table td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}.tool-table th{color:var(--mute);font-weight:500}
+.tool-input{background:#080e1c;border:1px solid var(--line);color:var(--text);border-radius:7px;padding:7px 9px;min-width:160px}
+.tool-result{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);font:12px/1.55 'JetBrains Mono',monospace}
+@media(max-width:850px){body{overflow:auto}aside{min-width:320px!important;width:320px!important}.tool-modal{padding:8px}.tool-window{max-height:96vh}.tool-actions .tool-input{min-width:120px}}
+
+#ai-out {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  color: #dbe4f0;
+  font-size: 14px;
+}
+
+#ai-out h2 {
+  font-size: 19px;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin: 24px 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #334155;
+}
+
+#ai-out h3 {
+  font-size: 16px;
+  font-weight: 650;
+  color: #e2e8f0;
+  margin: 18px 0 8px;
+}
+
+#ai-out p {
+  margin: 0 0 14px;
+}
+
+#ai-out ul {
+  padding-left: 22px;
+  margin: 8px 0 16px;
+}
+
+#ai-out li {
+  padding-left: 4px;
+  margin-bottom: 6px;
+}
+
+#ai-out strong {
+  color: #f8fafc;
+  font-weight: 650;
+}
+
+#ai-out .ai-inline-code {
+  background: #1e293b;
+  color: #93c5fd;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: Consolas, monospace;
+  font-size: 0.92em;
+}
+
+#ai-out .ai-code {
+  background: #0b1120;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 14px;
+  margin: 12px 0 18px;
+  overflow-x: auto;
+  line-height: 1.6;
+}
+
+#ai-out .ai-code code {
+  color: #bfdbfe;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  white-space: pre;
+}
+</style>
+</head>
+<body class="flex">
+ 
+<!-- ============ Sidebar ============ -->
+<aside class="h-full flex flex-col" style="width:clamp(380px,32vw,500px);min-width:380px">
+  <div class="p-4 pb-3">
+    <div class="flex items-center gap-2">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 6.6L21 9.5l-5 4.4 1.6 6.6L12 17l-5.6 3.5L8 13.9 3 9.5l6.4-.9z" fill="#d9bd7e"/></svg>
+     <h1 class="serif text-xl" style="color:var(--brass);font-weight:600">RepoPilot</h1>
+    </div>
+    <p class="note mt-1">
+  Explore your codebase, understand dependencies, and identify architectural issues.
+</p>
+  </div>
+ 
+  <div class="px-4 space-y-2">
+    <div id="drop-zone" class="dropzone" role="button" tabindex="0" aria-label="Choose a repository ZIP">
+      <p>Drop a repository ZIP here, or <span style="color:var(--brass);text-decoration:underline">browse</span></p>
+      <p class="note mt-1" id="drop-hint">Only .py files are read. Scans are saved locally in SQLite.</p>
+    </div>
+    <input type="file" id="zip-file" class="hidden" accept=".zip,application/zip">
+    <form id="github-form" class="flex gap-2"><input class="tool-input flex-1" id="github-url" placeholder="https://github.com/owner/repo" required><button class="btn">Scan GitHub</button></form><select id="saved-scans" class="btn w-full"><option value="">Saved scans</option></select><button id="demo-btn" class="btn w-full">Try the demo repository</button>
+    <div id="offline" class="hidden toast error" style="max-width:none">Can't reach the backend. Start it with <span class="mono">python main.py</span> and open <span class="mono">http://localhost:8000</span>.</div>
+  </div>
+ 
+  <div id="stats" class="hidden px-4 mt-3">
+    <div class="flex gap-3 items-center">
+      <div style="width:76px;height:76px;position:relative;flex:none" title="Average file health">
+        <svg width="76" height="76" viewBox="0 0 72 72" role="img" aria-label="Project health">
+          <circle cx="36" cy="36" r="30" fill="none" stroke="#1c2744" stroke-width="6"/>
+          <circle id="ring-arc" cx="36" cy="36" r="30" fill="none" stroke="#5fd3a6" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 188.5" transform="rotate(-90 36 36)"/>
+        </svg>
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05">
+          <b id="ring-val" class="text-lg">0</b><span class="note" style="font-size:10px">health</span>
+        </div>
+      </div>
+      <div id="stat-grid" class="grid grid-cols-3 gap-2 flex-1"></div>
+    </div>
+  </div>
+ 
+  <div id="tabs" class="hidden px-4 mt-3 flex" style="border-bottom:1px solid var(--line)" role="tablist">
+    <button class="tab active" data-tab="inspector" role="tab">Inspector</button>
+    <button class="tab" data-tab="findings" role="tab">Findings<span id="tab-count" class="count zero">0</span></button>
+    <button class="tab" data-tab="stack" role="tab">Packages</button><button class="tab" data-tab="chat" role="tab">Chat</button>
+  </div>
+ 
+  <div class="flex-1 min-h-0 overflow-y-auto px-4 pb-4 pt-3" id="panels">
+    <div id="panel-inspector"><p class="note">Click any node in the graph to read its code, see what it imports, and what breaks if you change it.</p></div>
+    <div id="panel-findings" class="hidden"></div>
+    <div id="panel-stack" class="hidden"></div><div id="panel-chat" class="hidden"><h3 class="serif text-lg">Repository chat</h3><p class="note my-2">Questions and relevant source excerpts are sent to configured AI providers.</p><select id="chat-scope" class="btn w-full"><option value="repo">Entire repository</option><option value="file">Selected file</option></select><div class="flex flex-wrap gap-1 my-2"><button class="btn starter">Explain the architecture</button><button class="btn starter">What should I refactor first?</button><button class="btn starter">Find security concerns</button></div><div id="chat-log"></div><form id="chat-form" class="mt-3"><textarea id="chat-question" class="tool-input w-full" rows="3" maxlength="4000" placeholder="Ask about your codebase…" required></textarea><button id="chat-send" class="btn primary mt-2">Send</button></form></div>
+  </div>
+ 
+  <div class="px-4 py-2 note" style="border-top:1px solid var(--line)">
+    Press <span class="mono">/</span> to search, <span class="mono">Esc</span> to reset the view.
+  </div>
+</aside>
+ 
+<!-- ============ Graph ============ -->
+<main class="flex-1 h-full relative stars" id="graph-wrap">
+  <div id="cy" style="position:absolute;inset:0"></div>
+ 
+  <div id="toolbar" class="hidden absolute top-3 left-3 right-3 flex flex-wrap items-center gap-2" style="z-index:10;pointer-events:none">
+    <div class="floating flex items-center gap-2 px-2 py-1.5" style="pointer-events:auto">
+      <input id="search" type="search" placeholder="Search files" aria-label="Search files" autocomplete="off"
+        style="background:transparent;border:0;outline:0;color:var(--text);width:200px;font-size:13px">
+      <span id="search-count" class="note"></span>
+    </div>
+    <div class="flex-1"></div>
+    <div class="floating flex items-center gap-2 p-1.5" style="pointer-events:auto">
+      <label class="note" for="layout">Layout</label>
+      <select id="layout" class="btn">
+        <option value="cose">Force</option>
+        <option value="concentric">Hubs in the center</option>
+        <option value="breadthfirst">Layers</option>
+        <option value="circle">Circle</option>
+        <option value="grid">Grid</option>
+      </select>
+      <label class="note" for="color-mode">Color by</label>
+      <select id="color-mode" class="btn">
+        <option value="health">Health</option>
+        <option value="folder">Folder</option>
+      </select>
+      <button id="repo-tools-btn" class="btn">Repo tools</button>
+      <button id="fit-btn" class="btn">Fit</button>
+      <button id="png-btn" class="btn">Save image</button>
+      <button id="sarif-btn" class="btn">SARIF</button><button id="report-btn" class="btn primary">Download report</button>
+    </div>
+  </div>
+ 
+  <div id="legend" class="hidden floating absolute bottom-3 left-3 px-3 py-2 text-xs" style="z-index:10;max-width:420px"></div>
+  <div id="tip" class="hidden floating"></div>
+ 
+  <div id="empty" class="absolute inset-0 flex items-center justify-center" style="pointer-events:none">
+    <div class="text-center" style="max-width:380px;pointer-events:auto">
+      <svg width="54" height="54" viewBox="0 0 24 24" aria-hidden="true" class="mx-auto mb-3"><path d="M12 2l2.6 6.6L21 9.5l-5 4.4 1.6 6.6L12 17l-5.6 3.5L8 13.9 3 9.5l6.4-.9z" fill="none" stroke="#d9bd7e" stroke-width="1"/></svg>
+      <h2 class="serif text-2xl mb-2">Your repo's star chart appears here</h2>
+      <p class="note mb-4" style="font-size:13px">Every file becomes a star. Arrows point from a file to the files it imports. Orange rings mark circular imports, and large stars are files doing too much.</p>
+      <button id="empty-demo" class="btn primary">Try the demo repository</button>
+    </div>
+  </div>
+ 
+  <div id="loading" class="hidden absolute inset-0 flex items-center justify-center" style="background:#060a14b8;z-index:30">
+    <div class="flex flex-col items-center gap-3"><div class="spinner"></div><p id="loading-text">Reading your code…</p></div>
+  </div>
+</main>
+ 
+<section id="tool-modal" class="tool-modal hidden" role="dialog" aria-modal="true" aria-labelledby="tool-title">
+  <div class="tool-window">
+    <header class="tool-head"><div><h2 id="tool-title" class="serif text-xl">Repository tools</h2><p id="tool-subtitle" class="note mt-1">Additional analysis from the existing FastAPI backend</p></div><button id="tool-close" class="btn" aria-label="Close repository tools">Close ✕</button></header>
+    <nav class="tool-actions" id="tool-actions">
+      <button class="btn" data-tool="overview">Overview</button><button class="btn" data-tool="grade">Grade</button><button class="btn" data-tool="risks">Risk report</button><button class="btn" data-tool="priority">Priority files</button><button class="btn" data-tool="structure">Structure</button><button class="btn" data-tool="history">Scan history</button><button class="btn" data-tool="source-search">Search code</button><button class="btn" data-tool="compare">Compare scans</button>
+    </nav>
+    <div id="tool-content" class="tool-content"><p class="note">Run a scan, then choose a repository tool.</p></div>
+  </div>
+</section>
+<div id="toasts" class="fixed bottom-4 right-4" style="z-index:70"></div>
+ 
+<script>
+/* ------------------------------------------------------------------ *
+ *  Helpers & state
+ * ------------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n || 0).toLocaleString();
+const API = location.protocol === 'file:' ? 'http://localhost:8000' : '';
+const HEALTH_COLORS = { healthy: '#5fd3a6', watch: '#ecd24a', critical: '#f0657d' };
+const FOLDER_PALETTE = ['#7aa2ff','#5fd3a6','#ecd24a','#f0657d','#b794f6','#4fd1e8','#ff9f6b','#9be15d','#f78fb3','#c4b5a0'];
+ 
+let cy = null, graph = null, scanId = null, sourceName = '';
+let selectedId = null, groupIds = null, aiEnabled = false;
+let nodeMap = {}, outMap = {}, inMap = {}, dirColors = {};
+ 
+async function api(path, opts) {
+  let res;
+  try { res = await fetch(API + path, opts); }
+  catch (e) { $('offline').classList.remove('hidden'); throw new Error('Cannot reach the backend at ' + (API || location.origin) + '.'); }
+  let body = null;
+  try { body = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status}).`);
+  return body;
+}
+ 
+function toast(msg, type = 'info') {
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  $('toasts').appendChild(t);
+  setTimeout(() => t.remove(), 5000);
+}
+ 
+function setLoading(on, text) {
+  $('loading').classList.toggle('hidden', !on);
+  if (text) $('loading-text').textContent = text;
+  $('demo-btn').disabled = on;
+}
+ 
+/* ------------------------------------------------------------------ *
+ *  Loading a repository
+ * ------------------------------------------------------------------ */
+async function scanFile(file) {
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.zip')) { toast('Choose a .zip file of your repository.', 'error'); return; }
+  setLoading(true, `Reading ${file.name}…`);
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const data = await api('/api/parse-zip', { method: 'POST', body: fd });
+    loadGraph(data, file.name);
+  } catch (e) { toast(e.message, 'error'); }
+  finally { setLoading(false); $('zip-file').value = ''; }
+}
+ 
+async function loadDemo() {
+  setLoading(true, 'Building the demo repository…');
+  try { loadGraph(await api('/api/demo'), 'demo_shop (sample)'); }
+  catch (e) { toast(e.message, 'error'); }
+  finally { setLoading(false); }
+}
+ 
+function nodeColor(d) {
+  return $('color-mode').value === 'folder' ? (dirColors[d.dir] || '#7aa2ff') : HEALTH_COLORS[d.risk];
+}
+ 
+function loadGraph(data, name) {
+  graph = data; scanId = data.scanId; sourceName = name;
+  graph.nodes = Array.isArray(graph.nodes) ? graph.nodes : []; graph.edges = Array.isArray(graph.edges) ? graph.edges : []; graph.findings = Array.isArray(graph.findings) ? graph.findings : []; graph.stats = graph.stats || {}; graph.stats.thirdParty = graph.stats.thirdParty || [];
+  selectedId = null; groupIds = null; $('search').value = ''; $('search-count').textContent = '';
+  nodeMap = {}; outMap = {}; inMap = {}; dirColors = {};
+ 
+  const maxScore = Math.max(1, ...data.nodes.map(n => n.data.complexityScore));
+  const dirCount = {};
+  data.nodes.forEach(n => {
+    const d = n.data;
+    d.dir = d.label.includes('/') ? d.label.split('/')[0] : '(root)';
+    d.short = d.label.split('/').slice(-2).join('/');
+    d.size = (20 + 38 * Math.sqrt(d.complexityScore / maxScore)) * (d.isGodFile ? 1.35 : 1);
+    dirCount[d.dir] = (dirCount[d.dir] || 0) + 1;
+    nodeMap[d.id] = d; outMap[d.id] = []; inMap[d.id] = [];
+  });
+  Object.keys(dirCount).sort((a, b) => dirCount[b] - dirCount[a]).forEach((k, i) => dirColors[k] = FOLDER_PALETTE[i % FOLDER_PALETTE.length]);
+  data.nodes.forEach(n => n.data.color = nodeColor(n.data));
+  data.edges.forEach(e => { outMap[e.data.source].push(e.data.target); inMap[e.data.target].push(e.data.source); });
+ 
+  buildCy(data);
+  renderStats(); renderFindings(); renderStack(); renderLegend();
+  $('empty').classList.add('hidden');
+  ['toolbar', 'legend', 'stats', 'tabs'].forEach(id => $(id).classList.remove('hidden'));
+  $('offline').classList.add('hidden');
+  $('panel-inspector').innerHTML = '<p class="note">Click any node in the graph to read its code, see what it imports, and what breaks if you change it.</p>';
+  setTab(data.findings.length ? 'findings' : 'inspector');
+  refreshHistory(); loadChat();
+  if (!data.nodes.length) toast('No Python files found.', 'error');
+}
+ 
+/* ------------------------------------------------------------------ *
+ *  Graph
+ * ------------------------------------------------------------------ */
+const GRAPH_STYLE = [
+  { selector: 'node', style: {
+      'background-color': 'data(color)', 'label': 'data(short)', 'color': '#cbd5e8', 'font-size': 10,
+      'font-family': 'JetBrains Mono, monospace', 'text-valign': 'bottom', 'text-margin-y': 6,
+      'width': 'data(size)', 'height': 'data(size)', 'border-width': 2, 'border-color': 'rgba(255,255,255,0.28)',
+      'min-zoomed-font-size': 9, 'text-outline-width': 2, 'text-outline-color': '#060a14', 'overlay-opacity': 0 } },
+  { selector: 'node[?isGodFile]', style: { 'shape': 'star' } },
+  { selector: 'node[?isCyclic]', style: { 'border-color': '#ff7a45', 'border-width': 4 } },
+  { selector: 'node.match', style: { 'border-color': '#4fd1e8', 'border-width': 5 } },
+  { selector: 'node.focus', style: { 'border-color': '#ffffff', 'border-width': 5 } },
+  { selector: 'edge', style: {
+      'width': 1.4, 'line-color': '#475577', 'target-arrow-color': '#6a7aa3', 'target-arrow-shape': 'triangle',
+      'curve-style': 'bezier', 'opacity': 0.6, 'arrow-scale': 0.9 } },
+  { selector: 'edge[?isCyclic]', style: { 'line-color': '#ff7a45', 'target-arrow-color': '#ff7a45', 'width': 2.4, 'opacity': 0.95 } },
+  { selector: 'edge.out', style: { 'line-color': '#4fd1e8', 'target-arrow-color': '#4fd1e8', 'width': 2.6, 'opacity': 1 } },
+  { selector: 'edge.in', style: { 'line-color': '#b794f6', 'target-arrow-color': '#b794f6', 'width': 2.6, 'opacity': 1 } },
+  { selector: '.dim', style: { 'opacity': 0.1 } },
+];
+ 
+function buildCy(data) {
+  if (cy) cy.destroy();
+  cy = cytoscape({
+    container: $('cy'),
+    elements: [...data.nodes, ...data.edges],
+    style: GRAPH_STYLE,
+    wheelSensitivity: 0.25,
+    minZoom: 0.1, maxZoom: 4,
+    autounselectify: true, boxSelectionEnabled: false,
+  });
+ 
+  cy.on('tap', 'node', e => selectNode(e.target.id()));
+  cy.on('tap', e => { if (e.target === cy) clearSelection(); });
+  cy.on('mouseover', 'node', e => {
+    const d = e.target.data(), p = e.renderedPosition, tip = $('tip');
+    tip.innerHTML = `<b>${esc(d.label)}</b><br><span class="note">${fmt(d.lines)} lines · health ${d.healthScore}</span>`;
+    tip.style.left = (p.x + 16) + 'px'; tip.style.top = (p.y + 16) + 'px';
+    tip.classList.remove('hidden');
+    $('cy').style.cursor = 'pointer';
+  });
+  cy.on('mouseout', 'node', () => { $('tip').classList.add('hidden'); $('cy').style.cursor = 'default'; });
+  cy.on('pan zoom drag', () => $('tip').classList.add('hidden'));
+ 
+  runLayout();
+}
+ 
+function runLayout() {
+  if (!cy || !cy.nodes().length) return;
+  const big = cy.nodes().length > 400;
+  const base = { animate: !big, animationDuration: 700, padding: 70, fit: true };
+  const layouts = {
+    cose: { name: 'cose', ...base, nodeRepulsion: () => 9000, idealEdgeLength: () => 90, nodeOverlap: 20, gravity: 0.35, numIter: big ? 400 : 1000, componentSpacing: 90, randomize: true },
+    concentric: { name: 'concentric', ...base, concentric: n => n.degree(), levelWidth: () => 2, minNodeSpacing: 26 },
+    breadthfirst: { name: 'breadthfirst', ...base, directed: true, spacingFactor: 1.15 },
+    circle: { name: 'circle', ...base },
+    grid: { name: 'grid', ...base, avoidOverlap: true },
+  };
+  cy.layout(layouts[$('layout').value] || layouts.cose).run();
+}
+ 
+/* One place decides what is lit up: search > group > selected node */
+function applyHighlight() {
+  if (!cy) return;
+  const q = $('search').value.trim().toLowerCase();
+  cy.batch(() => {
+    cy.elements().removeClass('dim match in out focus');
+    if (q) {
+      const m = cy.nodes().filter(n => n.data('label').toLowerCase().includes(q));
+      if (m.length) { cy.elements().addClass('dim'); m.removeClass('dim').addClass('match'); }
+      return;
+    }
+    if (groupIds) {
+      const g = cy.nodes().filter(n => groupIds.includes(n.id()));
+      cy.elements().addClass('dim');
+      g.removeClass('dim').addClass('focus');
+      g.edgesWith(g).removeClass('dim');
+      return;
+    }
+    if (selectedId) {
+      const n = cy.getElementById(selectedId);
+      if (n.nonempty()) {
+        cy.elements().addClass('dim');
+        n.closedNeighborhood().removeClass('dim');
+        n.outgoers('edge').addClass('out');
+        n.incomers('edge').addClass('in');
+        n.addClass('focus');
+      }
+    }
+  });
+}
+ 
+function searchMatches() {
+  const q = $('search').value.trim().toLowerCase();
+  if (!cy || !q) return [];
+  return cy.nodes().filter(n => n.data('label').toLowerCase().includes(q)).toArray();
+}
+ 
+function clearSelection() {
+  selectedId = null; groupIds = null;
+  applyHighlight();
+  $('panel-inspector').innerHTML = '<p class="note">Click any node in the graph to read its code, see what it imports, and what breaks if you change it.</p>';
+}
+ 
+function focusGroup(ids) {
+  $('search').value = ''; $('search-count').textContent = '';
+  selectedId = null; groupIds = ids;
+  applyHighlight();
+  const g = cy.nodes().filter(n => ids.includes(n.id()));
+  if (g.length) cy.animate({ fit: { eles: g, padding: 120 } }, { duration: 500 });
+}
+ 
+function selectNode(id, center) {
+  const d = nodeMap[id];
+  if (!d || !cy) return;
+  selectedId = id; groupIds = null;
+  applyHighlight();
+  setTab('inspector');
+  renderInspector(d);
+  loadSource(id);
+  if (center) cy.animate({ center: { eles: cy.getElementById(id) }, zoom: Math.max(cy.zoom(), 1) }, { duration: 450 });
+}
+ 
+/* ------------------------------------------------------------------ *
+ *  Sidebar rendering
+ * ------------------------------------------------------------------ */
+function setTab(name) {
+  document.querySelectorAll('.tab').forEach(t => {
+    const on = t.dataset.tab === name;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on);
+  });
+  ['inspector', 'findings', 'stack', 'chat'].forEach(p => $('panel-' + p).classList.toggle('hidden', p !== name));
+}
+ 
+function renderStats() {
+  const s = graph.stats, h = s.avgHealth;
+  const col = h >= 80 ? 'var(--ok)' : h >= 55 ? 'var(--warn)' : 'var(--bad)';
+  $('ring-arc').setAttribute('stroke-dasharray', `${h * 1.885} 188.5`);
+  $('ring-arc').setAttribute('stroke', col);
+  $('ring-val').textContent = h;
+  const cells = [
+    ['Files', s.files, ''], ['Imports', s.edges, ''], ['Lines', s.lines, ''],
+    ['Cycles', s.cycles, s.cycles ? 'bad' : ''], ['God files', s.godFiles, s.godFiles ? 'warn' : ''],
+    ['Syntax errors', s.parseErrors, s.parseErrors ? 'warn' : ''],
+  ];
+  $('stat-grid').innerHTML = cells.map(([k, v, c]) => `<div class="stat ${c}"><b>${fmt(v)}</b><span>${k}</span></div>`).join('');
+}
+ 
+function renderFindings() {
+  const list = graph.findings;
+  const badge = $('tab-count');
+  badge.textContent = list.length;
+  badge.classList.toggle('zero', !list.length);
+  $('panel-findings').innerHTML = list.length
+    ? list.map((f, i) => `
+      <div class="finding ${esc(f.severity)}" data-i="${i}" tabindex="0">
+        <h4>${esc(f.title)}</h4>
+        <p>${esc(f.detail)}</p>
+        <p class="fix">${esc(f.suggestion)}</p>${f.cycleBreaker ? `<p class="note mt-2">Candidate dependency to refactor: ${esc(f.cycleBreaker.source)} → ${esc(f.cycleBreaker.target)} (heuristic)</p>` : ''}${f.line ? `<button class="btn mt-2" data-jump="${f.line}" data-node="${esc(f.nodes[0])}">Jump to line ${f.line}</button>` : ''}
+        <div class="flex flex-wrap gap-1 mt-2">${f.nodes.slice(0, 6).map(id => `<button class="chip" data-file="${esc(id)}">${esc(nodeMap[id].short)}</button>`).join('')}${f.nodes.length > 6 ? `<span class="note">+${f.nodes.length - 6} more</span>` : ''}</div>
+      </div>`).join('')
+    : '<p class="note">No circular imports or oversized files. This codebase is in good shape.</p>';
+}
+ 
+function renderStack() {
+  const s = graph.stats, tp = s.thirdParty;
+  const max = Math.max(1, ...tp.map(t => t.count));
+  $('panel-stack').innerHTML =
+    '<p class="note mb-2">Third-party packages, by number of files that import them.</p>' +
+    (tp.length
+      ? tp.map(t => `<div class="bar-row"><span class="mono" style="overflow:hidden;text-overflow:ellipsis">${esc(t.name)}</span><div class="bar"><i style="width:${t.count / max * 100}%"></i></div><em>${t.count}</em></div>`).join('')
+      : '<p class="note">No third-party imports found.</p>') +
+    `<p class="note mt-3">${s.stdlibModules} standard library module${s.stdlibModules === 1 ? '' : 's'} also used.</p>`;
+}
+ 
+function renderLegend() {
+  const folder = $('color-mode').value === 'folder';
+  const dots = folder
+    ? Object.entries(dirColors).slice(0, 8).map(([k, c]) => `<span class="mr-3"><i class="legend-dot" style="background:${c}"></i>${esc(k)}</span>`).join('')
+    : `<span class="mr-3"><i class="legend-dot" style="background:${HEALTH_COLORS.healthy}"></i>Healthy</span>
+       <span class="mr-3"><i class="legend-dot" style="background:${HEALTH_COLORS.watch}"></i>Watch</span>
+       <span class="mr-3"><i class="legend-dot" style="background:${HEALTH_COLORS.critical}"></i>Critical</span>`;
+  $('legend').innerHTML = `<div class="mb-1">${dots}</div>
+    <div class="note"><span class="mr-3">★ God file</span><span class="mr-3" style="color:var(--cyc)">Orange ring: circular import</span>Bigger node: more complex</div>`;
+}
+ 
+function renderInspector(d) {
+  const cyc = graph.findings.find(f => f.type === 'cycle' && f.nodes.includes(d.id));
+  const flags = [];
+  if (d.isGodFile) flags.push('<span class="chip warn">God file</span>');
+  if (d.isCyclic) flags.push('<span class="chip cyc">Circular import</span>');
+  if (d.parseError) flags.push('<span class="chip bad">Syntax error</span>');
+  if (!flags.length) flags.push('<span class="chip ok">No issues found</span>');
+ 
+  const metrics = [
+    ['Lines', fmt(d.lines)], ['Code lines', fmt(d.sloc)], ['Functions', d.functions], ['Classes', d.classes], ['Complexity', d.complexity],
+    ['Longest function', d.maxFuncLen + ' ln'], ['Imports', d.fanOut], ['Imported by', d.fanIn], ['Blast radius', d.blastRadius], ['TODOs', d.todos], ['Instability', d.instability ?? '—'], ['Type coverage', d.typeCoverage == null ? 'N/A' : d.typeCoverage+'%'], ['Doc coverage', d.docCoverage == null ? 'N/A' : d.docCoverage+'%'],
+  ];
+  const list = ids => ids.length
+    ? ids.slice(0, 12).map(i => `<button class="link-btn" data-file="${esc(i)}" title="${esc(nodeMap[i].label)}">${esc(nodeMap[i].label)}</button>`).join('') +
+      (ids.length > 12 ? `<div class="note px-2">+${ids.length - 12} more</div>` : '')
+    : '<div class="note px-2">None</div>';
+ 
+  const fileTools = `<div class="flex flex-wrap gap-2 mt-3"><button class="btn" data-file-tool="dependencies" data-id="${esc(d.id)}">Dependencies</button><button class="btn" data-file-tool="impact" data-id="${esc(d.id)}">Impact analysis</button><button class="btn" data-file-tool="metrics" data-id="${esc(d.id)}">Detailed metrics</button></div><div id="file-tool-out" class="hidden tool-card mt-2"></div>`;
+  const ai = aiEnabled
+    ? `<button class="btn mt-3" id="ai-btn" data-id="${esc(d.id)}">Explain this file with AI</button><div id="ai-out" class="hidden"></div>`
+    : `<p class="note mt-3">Set <span class="mono">GROQ_API_KEY</span> or <span class="mono">GEMINI_API_KEY</span> to enable AI explanations.</p>`;
+ 
+  $('panel-inspector').innerHTML = `
+    <div class="mono" style="font-size:13px;word-break:break-all;font-weight:500">${esc(d.label)}</div>
+    <div class="flex flex-wrap gap-1 mt-2">${flags.join('')}</div>
+    <div class="mt-3 flex items-center gap-2">
+      <div class="health flex-1"><i style="width:${d.healthScore}%;background:${HEALTH_COLORS[d.risk]}"></i></div>
+      <span class="note">Health ${d.healthScore}/100</span>
+    </div>
+    ${d.reasons.length ? `<p class="note mt-2">${esc(d.reasons.join('; '))}</p>` : ''}
+    ${d.parseError ? `<p class="note mt-2" style="color:var(--bad)">${esc(d.parseError)}</p>` : ''}
+    <div class="metrics mt-3">${metrics.map(([k, v]) => `<div class="metric"><b>${esc(v)}</b><span>${k}</span></div>`).join('')}</div>
+    <p class="note mt-1">Blast radius is how many files depend on this one, directly or through others.</p>
+    ${cyc ? `<div class="sec">Circular with</div><div class="flex flex-wrap gap-1">${cyc.nodes.filter(i => i !== d.id).map(i => `<button class="chip cyc" data-file="${esc(i)}">${esc(nodeMap[i].short)}</button>`).join('')}</div>` : ''}
+    <div class="sec">Imports</div>${list(outMap[d.id])}
+    <div class="sec">Imported by</div>${list(inMap[d.id])}
+    ${d.external.length ? `<div class="sec">Third-party packages</div><div class="flex flex-wrap gap-1">${d.external.map(x => `<span class="chip mono">${esc(x)}</span>`).join('')}</div>` : ''}
+    ${fileTools}
+    ${ai}
+    <div class="sec">Source <input id="line-number" type="number" min="1" placeholder="Line" class="tool-input" style="min-width:0;width:80px"><button id="jump-btn" class="btn">Go</button></div>
+    <div id="code"><div class="note p-3">Loading source…</div></div>`;
+}
+ 
+async function loadSource(id) {
+  try {
+    const r = await api(`/api/file?scan_id=${encodeURIComponent(scanId)}&node_id=${encodeURIComponent(id)}`);
+    if (selectedId === id) { renderCode(r.content); if(pendingJump?.id===id){jumpLine(pendingJump.line);pendingJump=null;} }
+  } catch (e) {
+    const box = $('code');
+    if (selectedId === id && box) box.innerHTML = `<div class="p-3" style="color:var(--bad)">${esc(e.message)}</div>`;
+  }
+}
+ 
+function renderCode(src) {
+  const box = $('code');
+  if (!box) return;
+  if (!src.trim()) { box.innerHTML = '<div class="note p-3">This file is empty.</div>'; return; }
+  let html;
+  if (window.hljs && src.length < 250000) {
+    try { html = hljs.highlight(src, { language: 'python', ignoreIllegals: true }).value; }
+    catch (e) { html = esc(src); }
+  } else html = esc(src);
+  const n = src.split('\n').length;
+  const gutter = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+  box.innerHTML = `<div class="flex" style="min-width:max-content"><pre class="gutter">${gutter}</pre><pre class="src hljs">${html}</pre></div>`;
+}
+
+
+function renderAIExplanation(markdown) {
+  const escapeHTML = (text) =>
+    text.replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+
+  let text = escapeHTML(markdown || '');
+
+  // Extract fenced code blocks before processing other Markdown.
+  const codeBlocks = [];
+
+  text = text.replace(
+    /```([a-zA-Z0-9_-]*)[ \t]*\n([\s\S]*?)```/g,
+    (_, language, code) => {
+      const index = codeBlocks.length;
+      codeBlocks.push(
+        `<pre class="ai-code"><code>${code.trimEnd()}</code></pre>`
+      );
+      return `@@CODE_BLOCK_${index}@@`;
+    }
+  );
+
+  // Headings
+  text = text.replace(
+    /^###\s+(.+)$/gm,
+    '<h3>$1</h3>'
+  );
+  text = text.replace(
+    /^##\s+(.+)$/gm,
+    '<h2>$1</h2>'
+  );
+  text = text.replace(
+    /^#\s+(.+)$/gm,
+    '<h2>$1</h2>'
+  );
+
+  // Bold and italic text
+  text = text.replace(
+    /\*\*(.+?)\*\*/g,
+    '<strong>$1</strong>'
+  );
+  text = text.replace(
+    /(^|[^*])\*([^*\n]+)\*(?!\*)/g,
+    '$1<em>$2</em>'
+  );
+
+  // Inline code
+  text = text.replace(
+    /`([^`\n]+)`/g,
+    '<code class="ai-inline-code">$1</code>'
+  );
+
+  // Unordered lists
+  text = text.replace(
+    /^(?:-|\*)\s+(.+)$/gm,
+    '<li>$1</li>'
+  );
+
+  text = text.replace(
+    /(?:<li>.*<\/li>\n?)+/g,
+    (list) => `<ul>${list}</ul>`
+  );
+
+  // Restore code blocks
+  text = text.replace(
+    /@@CODE_BLOCK_(\d+)@@/g,
+    (_, index) => codeBlocks[Number(index)]
+  );
+
+  // Separate paragraphs while preserving block elements.
+  const blocks = text
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      if (/^(<h[23]>|<ul>|<pre\b)/.test(block)) {
+        return block;
+      }
+
+      return `<p>${block.replace(/\n/g, '<br>')}</p>`;
+    });
+
+  return blocks.join('');
+}
+
+
+async function explain(id) {
+  const out = $('ai-out');
+  const btn = $('ai-btn');
+
+  out.classList.remove('hidden');
+  out.textContent = 'Reading the file…';
+  btn.disabled = true;
+
+  try {
+    const r = await api('/api/explain', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        scan_id: scanId,
+        node_id: id
+      })
+    });
+
+    if (selectedId === id) {
+      out.innerHTML = renderAIExplanation(
+        r.explanation || 'No explanation returned.'
+      );
+    }
+  } catch (e) {
+    if (selectedId === id) {
+      out.textContent = e.message;
+    }
+  } finally {
+    if (selectedId === id) {
+      btn.disabled = false;
+    }
+  }
+}
+
+ 
+/* ------------------------------------------------------------------ *
+ *  Export
+ * ------------------------------------------------------------------ */
+function download(name, href) {
+  const a = document.createElement('a');
+  a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+ 
+function downloadReport() {
+  if (!graph) return;
+  const s = graph.stats;
+  const md = [];
+  md.push(`# Codebase report: ${sourceName}`, '', `Generated ${new Date().toLocaleString()} by Astral Cartographer.`, '');
+  md.push(`- Files: ${s.files}`, `- Import links: ${s.edges}`, `- Lines of code: ${s.lines}`,
+          `- Average file health: ${s.avgHealth}/100`, `- Circular import groups: ${s.cycles}`, `- God files: ${s.godFiles}`, '');
+  md.push('## Findings', '');
+  if (!graph.findings.length) md.push('No circular imports or oversized files were found.', '');
+  graph.findings.forEach(f => {
+    md.push(`### ${f.title}`, '', f.detail, '', `Suggested fix: ${f.suggestion}`, '',
+            `Files: ${f.nodes.map(id => '`' + nodeMap[id].label + '`').join(', ')}`, '');
+  });
+  md.push('## Least healthy files', '', '| File | Health | Lines | Complexity | Imports | Imported by | Blast radius |', '|---|---|---|---|---|---|---|');
+  Object.values(nodeMap).sort((a, b) => a.healthScore - b.healthScore || b.lines - a.lines).slice(0, 10).forEach(d =>
+    md.push(`| \`${d.label}\` | ${d.healthScore} | ${d.lines} | ${d.complexity} | ${d.fanOut} | ${d.fanIn} | ${d.blastRadius} |`));
+  if (s.thirdParty.length) md.push('', '## Third-party packages', '', s.thirdParty.map(t => `${t.name} (${t.count})`).join(', '));
+  const url = URL.createObjectURL(new Blob([md.join('\n')], { type: 'text/markdown' }));
+  download('astral-report.md', url);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+ 
+/* ------------------------------------------------------------------ *
+ *  Additional backend routes (main.py is unchanged)
+ * ------------------------------------------------------------------ */
+function toolOpen(title='Repository tools') {
+  $('tool-title').textContent = title;
+  $('tool-modal').classList.remove('hidden');
+}
+function toolClose() { $('tool-modal').classList.add('hidden'); }
+function toolHtml(html) { $('tool-content').innerHTML = html; }
+function jsonCard(title, value, detail='') {
+  return `<div class="tool-card"><h4>${esc(title)}</h4>${detail ? `<p>${esc(detail)}</p>` : ''}<div class="tool-result">${esc(typeof value === 'string' ? value : JSON.stringify(value, null, 2))}</div></div>`;
+}
+function tableHtml(headers, rows) {
+  if (!rows.length) return '<p class="note">No results.</p>';
+  return `<div style="overflow:auto"><table class="tool-table"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+async function runRepoTool(name) {
+  if (!scanId && !['history'].includes(name)) { toast('Upload a repository or load the demo first.', 'error'); return; }
+  toolOpen(({overview:'Repository overview',grade:'Repository grade',risks:'Risk report',priority:'Priority files',structure:'Repository structure',history:'Scan history','source-search':'Search source code',compare:'Compare scans'})[name] || 'Repository tools');
+  if (name === 'source-search') {
+    toolHtml(`<form id="source-search-form" class="flex flex-wrap gap-2 mb-3"><input class="tool-input" id="source-query" placeholder="Search code, e.g. TODO" required><button class="btn primary">Search code</button></form><div id="source-search-results"><p class="note">Search matches inside scanned Python source files.</p></div>`);
+    return;
+  }
+  if (name === 'compare') {
+    try {
+      const data = await api('/api/scans');
+      const scans = data.scans || [];
+      if (scans.length < 2) { toolHtml('<p class="note">At least two scans are required. Scan another ZIP or run the demo again, then compare them.</p>'); return; }
+      const options = scans.map((x,i)=>`<option value="${esc(x.scanId)}">${esc(x.scanId)} · ${x.totalFiles} files · health ${x.averageHealth}</option>`).join('');
+      toolHtml(`<form id="compare-form" class="flex flex-wrap gap-2 mb-3"><label class="note">Before <select id="compare-old" class="tool-input">${options}</select></label><label class="note">After <select id="compare-new" class="tool-input">${options}</select></label><button class="btn primary">Compare</button></form><div id="compare-results"><p class="note">Select two scans to compare summary metrics and file-level changes.</p></div>`);
+      const old=$('compare-old'), newer=$('compare-new'); if (scans.length>1) { old.value=scans[1].scanId; newer.value=scans[0].scanId; }
+    } catch(e) { toolHtml(`<p class="finding high">${esc(e.message)}</p>`); }
+    return;
+  }
+  try {
+    let path = ({overview:`/api/overview/${scanId}`,grade:`/api/grade/${scanId}`,risks:`/api/risks/${scanId}`,priority:`/api/priority/${scanId}?limit=20`,structure:`/api/structure/${scanId}`,history:'/api/health-history'})[name];
+    const data = await api(path);
+    if (name === 'overview') {
+      const s=data.repositoryStats||{};
+      toolHtml(`<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">${[['Files',s.files],['Lines',s.lines],['Dependencies',s.edges],['Average health',s.avgHealth],['Circular imports',s.cycles],['God files',s.godFiles],['Syntax errors',s.parseErrors],['Third-party packages',(s.thirdParty||[]).length]].map(([k,v])=>`<div class="stat"><b>${esc(fmt(v))}</b><span>${esc(k)}</span></div>`).join('')}</div>`+
+        ['lowestHealthFiles','mostComplexFiles','mostImportedFiles'].map((key)=>`<h3 class="sec">${({lowestHealthFiles:'Lowest health files',mostComplexFiles:'Most complex files',mostImportedFiles:'Most imported files'})[key]}</h3>`+tableHtml(['File','Health','Complexity','Imported by','Imports','Risk'],(data[key]||[]).map(f=>[`<span class="mono">${esc(f.file)}</span>`,esc(f.health),esc(f.complexity),esc(f.fanIn),esc(f.fanOut),esc(f.risk)]))).join(''));
+    } else if (name === 'grade') {
+      toolHtml(`<div class="flex items-center gap-4 mb-4"><div class="serif" style="font-size:64px;color:var(--brass)">${esc(data.grade)}</div><div><h3 class="text-xl">${esc(data.label)}</h3><p class="note">Health score ${esc(data.healthScore)}/100</p></div></div><div class="grid grid-cols-2 md:grid-cols-3 gap-2">${Object.entries(data.summary||{}).map(([k,v])=>`<div class="stat"><b>${esc(fmt(v))}</b><span>${esc(k.replace(/[A-Z]/g,m=>' '+m.toLowerCase()))}</span></div>`).join('')}</div><p class="note mt-3">${esc(data.gradingNote)}</p>` + jsonCard('Critical files',data.priorityFiles?.critical||[]) + jsonCard('Watch files',data.priorityFiles?.watch||[]));
+    } else if (name === 'risks') {
+      toolHtml(`<p class="note mb-3">${data.totalRiskyFiles} files are classified as watch or critical.</p>`+tableHtml(['File','Risk','Health','Flags','Reason'],(data.risks||[]).map(r=>[`<span class="mono">${esc(r.file)}</span>`,`<span class="chip ${r.risk==='critical'?'bad':'warn'}">${esc(r.risk)}</span>`,esc(r.healthScore),esc([r.isGodFile?'God file':'',r.isCyclic?'Circular import':''].filter(Boolean).join(', ')||'—'),esc((r.reasons||[]).join('; '))])));
+    } else if (name === 'priority') {
+      toolHtml(`<p class="note mb-3">${esc(data.rankingNote)}</p>`+tableHtml(['Rank','File','Risk','Health','Complexity','Blast radius','Reasons'],(data.priorityFiles||[]).map(r=>[esc(r.rank),`<button class="link-btn" data-open-label="${esc(r.file)}">${esc(r.file)}</button>`,`<span class="chip ${r.risk==='critical'?'bad':r.risk==='watch'?'warn':'ok'}">${esc(r.risk)}</span>`,esc(r.healthScore),esc(r.complexityScore),esc(r.blastRadius),esc((r.reasons||[]).join('; '))])));
+    } else if (name === 'structure') {
+      toolHtml(`<p class="note mb-3">${data.totalDirectories} directories · ${data.totalFiles} files</p>`+(data.directories||[]).map(d=>`<div class="tool-card"><h4 class="mono">${esc(d.directory)}</h4><p>${d.fileCount} files · ${d.criticalFiles} critical · average health ${d.averageHealth}</p><div class="mt-2">${d.files.map(f=>`<button class="chip mr-1 mb-1" data-open-label="${esc((d.directory==='.'?'':d.directory+'/')+f.file)}">${esc(f.file)} · ${f.healthScore}</button>`).join('')}</div></div>`).join(''));
+    } else if (name === 'history') {
+      toolHtml(`<p class="note mb-3">Scans are saved locally in SQLite and survive server restarts.</p>`+tableHtml(['Scan ID','Files','Average health','Circular imports','Findings'],(data.history||[]).slice().reverse().map(h=>[`<span class="mono">${esc(h.scanId)}</span>`,esc(h.totalFiles),esc(h.averageHealth),esc(h.circularDependencies),esc(h.findings)])));
+    }
+  } catch(e) { toolHtml(`<div class="finding high"><h4>Could not load this tool</h4><p>${esc(e.message)}</p></div>`); }
+}
+async function runFileTool(kind, id) {
+  const out=$('file-tool-out'); if(!out) return;
+  out.classList.remove('hidden'); out.innerHTML='<p class="note">Loading analysis…</p>';
+  try {
+    const data=await api(({dependencies:`/api/dependencies/${scanId}/${encodeURIComponent(id)}`,impact:`/api/impact/${scanId}/${encodeURIComponent(id)}`,metrics:`/api/metrics/${scanId}/${encodeURIComponent(id)}`})[kind]);
+    if(kind==='dependencies') out.innerHTML=`<h4>Dependency details</h4><p class="note">${esc(data.file.name)} · ${data.totalDependencies} dependencies · ${data.totalDependents} dependents</p><div class="sec">Depends on</div>${(data.dependencies||[]).map(x=>`<button class="link-btn" data-file="${esc(x.id)}">${esc(x.file)}</button>`).join('')||'<p class="note">None</p>'}<div class="sec">Used by</div>${(data.dependents||[]).map(x=>`<button class="link-btn" data-file="${esc(x.id)}">${esc(x.file)}</button>`).join('')||'<p class="note">None</p>'}`;
+    else if(kind==='impact') out.innerHTML=`<h4>Impact analysis</h4><p class="note">${esc(data.target.file)} · ${data.directImpactCount} direct dependents · ${data.totalImpactCount} total potentially impacted files</p><p class="note mt-2">${esc(data.note)}</p><div class="sec">Potentially impacted files</div>${(data.potentiallyImpactedFiles||[]).map(x=>`<button class="link-btn" data-file="${esc(x.fileId)}">${esc(x.file)} · health ${esc(x.healthScore)} · ${esc(x.risk)}</button>`).join('')||'<p class="note">No dependent files found.</p>'}`;
+    else out.innerHTML=`<h4>Detailed file metrics</h4>${jsonCard('Code metrics',data.metrics)}${jsonCard('Architecture',data.architecture)}${data.parseError?`<p class="note" style="color:var(--bad)">${esc(data.parseError)}</p>`:''}`;
+  } catch(e) { out.innerHTML=`<p style="color:var(--bad)">${esc(e.message)}</p>`; }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Wiring
+ * ------------------------------------------------------------------ */
+const zone = $('drop-zone'), input = $('zip-file');
+zone.addEventListener('click', () => input.click());
+zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+input.addEventListener('change', () => scanFile(input.files[0]));
+$('demo-btn').addEventListener('click', loadDemo);
+$('empty-demo').addEventListener('click', loadDemo);
+ 
+let dragDepth = 0;
+window.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; zone.classList.add('drag'); });
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) zone.classList.remove('drag'); });
+window.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; zone.classList.remove('drag');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) scanFile(f);
+});
+ 
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setTab(t.dataset.tab)));
+ 
+$('panels').addEventListener('click', e => {
+  const jump=e.target.closest('[data-jump]'); if(jump){pendingJump={id:jump.dataset.node,line:+jump.dataset.jump};selectNode(jump.dataset.node,true);return;} if(e.target.id==='jump-btn'){jumpLine(+$('line-number').value);return;}
+  const file = e.target.closest('[data-file]');
+  if (file) { e.stopPropagation(); selectNode(file.dataset.file, true); return; }
+  const card = e.target.closest('.finding');
+  if (card) focusGroup(graph.findings[+card.dataset.i].nodes);
+  const ai = e.target.closest('#ai-btn');
+  if (ai) explain(ai.dataset.id);
+});
+$('panels').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const card = e.target.closest('.finding');
+  if (card && e.target === card) focusGroup(graph.findings[+card.dataset.i].nodes);
+});
+ 
+$('search').addEventListener('input', () => {
+  groupIds = null;
+  applyHighlight();
+  const n = searchMatches().length, q = $('search').value.trim();
+  $('search-count').textContent = q ? `${n} match${n === 1 ? '' : 'es'}` : '';
+  if (q && n === 1) cy.animate({ center: { eles: cy.getElementById(searchMatches()[0].id()) }, zoom: Math.max(cy.zoom(), 1) }, { duration: 400 });
+});
+$('search').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const m = searchMatches();
+    if (m.length) selectNode(m[0].id(), true);
+  }
+});
+ 
+$('layout').addEventListener('change', runLayout);
+$('color-mode').addEventListener('change', () => {
+  if (!cy) return;
+  cy.batch(() => cy.nodes().forEach(n => n.data('color', nodeColor(n.data()))));
+  renderLegend();
+});
+$('fit-btn').addEventListener('click', () => cy && cy.animate({ fit: { eles: cy.elements(), padding: 70 } }, { duration: 400 }));
+$('png-btn').addEventListener('click', () => { if (cy) download('astral-map.png', cy.png({ full: true, scale: 2, bg: '#060a14' })); });
+$('report-btn').addEventListener('click', downloadReport);
+ 
+window.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if (e.key === '/' && !typing && cy) { e.preventDefault(); $('search').focus(); }
+  if (e.key === 'Escape') {
+    $('search').value = ''; $('search-count').textContent = '';
+    $('search').blur();
+    clearSelection();
+    if (cy) cy.animate({ fit: { eles: cy.elements(), padding: 70 } }, { duration: 350 });
+  }
+});
+window.addEventListener('resize', () => cy && cy.resize());
+ 
+$('repo-tools-btn').addEventListener('click', () => runRepoTool('overview'));
+$('tool-close').addEventListener('click', toolClose);
+$('tool-modal').addEventListener('click', e => { if (e.target === $('tool-modal')) toolClose(); });
+$('tool-actions').addEventListener('click', e => { const b=e.target.closest('[data-tool]'); if(b) runRepoTool(b.dataset.tool); });
+$('tool-content').addEventListener('submit', async e => {
+  if(e.target.id==='source-search-form') {
+    e.preventDefault(); const q=$('source-query').value.trim(); if(!q||!scanId) return;
+    $('source-search-results').innerHTML='<p class="note">Searching source files…</p>';
+    try { const d=await api(`/api/search-code/${scanId}?q=${encodeURIComponent(q)}&limit=100`);
+      $('source-search-results').innerHTML=`<p class="note mb-2">${d.totalResultsReturned} matches returned for “${esc(d.query)}”.</p>`+(d.results||[]).map(r=>`<div class="tool-card"><button class="link-btn" data-file="${esc(r.fileId)}">${esc(r.path)} : ${esc(r.line)}</button><div class="tool-result">${esc(r.content)}</div></div>`).join('')||'<p class="note">No matches.</p>';
+    } catch(err) { $('source-search-results').innerHTML=`<p style="color:var(--bad)">${esc(err.message)}</p>`; }
+  }
+  if(e.target.id==='compare-form') {
+    e.preventDefault(); const old=$('compare-old').value, newer=$('compare-new').value;
+    if(old===newer) { $('compare-results').innerHTML='<p class="note">Choose two different scans.</p>'; return; }
+    $('compare-results').innerHTML='<p class="note">Comparing scans…</p>';
+    try { const [summary,files]=await Promise.all([api(`/api/compare/${old}/${newer}`),api(`/api/compare/${old}/${newer}/files`)]);
+      $('compare-results').innerHTML=`<div class="tool-card"><h4>Assessment: ${esc(summary.assessment.replaceAll('_',' '))}</h4>${tableHtml(['Metric','Before','After','Change'],Object.keys(summary.changes).map(k=>[esc(k),esc(summary.before[k]??'—'),esc(summary.after[k]??'—'),esc(summary.changes[k])]))}</div><h3 class="sec">File changes</h3>${tableHtml(['Change type','Count','Files'],[['Added',files.summary.addedCount,esc((files.changes.added||[]).join(', ')||'—')],['Removed',files.summary.removedCount,esc((files.changes.removed||[]).join(', ')||'—')],['Modified',files.summary.modifiedCount,esc((files.changes.modified||[]).join(', ')||'—')]])}`;
+    } catch(err) { $('compare-results').innerHTML=`<p style="color:var(--bad)">${esc(err.message)}</p>`; }
+  }
+});
+$('tool-content').addEventListener('click', e => {
+  const file=e.target.closest('[data-file]');
+  if(file) { toolClose(); selectNode(file.dataset.file, true); return; }
+  const label=e.target.closest('[data-open-label]');
+  if(label && graph) { const found=Object.values(nodeMap).find(n=>n.label===label.dataset.openLabel); if(found) { toolClose(); selectNode(found.id,true); } }
+});
+$('panels').addEventListener('click', e => { const b=e.target.closest('[data-file-tool]'); if(b) runFileTool(b.dataset.fileTool,b.dataset.id); });
+window.addEventListener('keydown', e => { if(e.key==='Escape' && !$('tool-modal').classList.contains('hidden')) toolClose(); });
+
+let pendingJump=null;
+function jumpLine(line){const box=$('code');if(!box||!Number.isFinite(line))return;box.scrollTop=Math.max(0,(line-1)*18.6-35);box.scrollIntoView({block:'nearest'});}
+async function refreshHistory(){try{const r=await api('/api/scans');$('saved-scans').innerHTML='<option value="">Saved scans</option>'+r.scans.map(s=>`<option value="${esc(s.scanId)}">${esc(s.name||s.scanId)} · ${esc(s.averageHealth)} health</option>`).join('');$('saved-scans').value=scanId||'';}catch(e){console.warn(e);}}
+$('saved-scans').addEventListener('change',async()=>{const el=$('saved-scans');if(!el.value)return;try{loadGraph(await api('/api/scans/'+encodeURIComponent(el.value)),el.options[el.selectedIndex].text);}catch(e){toast(e.message,'error');}});
+$('github-form').addEventListener('submit',async e=>{e.preventDefault();setLoading(true,'Fetching public GitHub repository…');try{const url=$('github-url').value;loadGraph(await api('/api/github',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})}),url);}catch(e){toast(e.message,'error');}finally{setLoading(false);}});
+$('sarif-btn').onclick=()=>{if(scanId) location.href=API+'/api/sarif/'+encodeURIComponent(scanId);};
+function chatMessage(role,content){const div=document.createElement('div');div.className='tool-card';const label=document.createElement('h4');label.textContent=role==='user'?'You':'RepoPilot';const body=document.createElement('div');body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';body.textContent=content;div.append(label,body);$('chat-log').append(div);}
+async function loadChat(){const sid=scanId;$('chat-log').replaceChildren();try{const r=await api('/api/chat/'+encodeURIComponent(sid));if(scanId===sid){$('chat-log').replaceChildren();r.messages.forEach(m=>chatMessage(m.role,m.content));}}catch(e){toast(e.message,'error');}}
+document.querySelectorAll('.starter').forEach(b=>b.onclick=()=>{$('chat-question').value=b.textContent;$('chat-question').focus();});
+$('chat-form').addEventListener('submit',async e=>{e.preventDefault();const sid=scanId,q=$('chat-question').value.trim();if(!q||!sid)return;const node_id=$('chat-scope').value==='file'?selectedId:null;if($('chat-scope').value==='file'&&!node_id){toast('Select a graph node first.','error');return;}$('chat-send').disabled=true;chatMessage('user',q);try{const r=await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scan_id:sid,question:q,node_id})});if(scanId===sid){chatMessage('assistant',r.answer+'\n\nContext: '+r.files.join(', '));$('chat-question').value='';}}catch(e){toast(e.message,'error');if(scanId===sid)loadChat();}finally{$('chat-send').disabled=false;}});
+refreshHistory();
+api('/api/health').then(h => { aiEnabled = !!h.ai; }).catch(() => {});
+</script>
+</body>
+</html>
+ 
